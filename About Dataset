@@ -1,0 +1,55 @@
+# MedSAM2 — Available Datasets & Training Overview
+
+This note summarizes the datasets, data counts, preprocessing steps, and training/annotation workflows documented for **MedSAM2** (*Segment Anything in 3D Medical Images and Videos*, Ma et al., 2025) based on our current project notes.
+
+Official resources referenced in the notes:
+- **Repository, weights, and datasets:** `https://github.com/bowang-lab/MedSAM2`
+- **Dataset catalog:** `https://medsam-datasetlist.github.io`
+- **3D Slicer plugin:** `https://github.com/bowang-lab/MedSAMSlicer`
+
+---
+
+## 1. Datasets Mentioned for MedSAM2
+
+### CT Lesions (`DeepLesion` / `CT_DeepLesion-MedSAM2`)
+- **What it is:** CT lesion dataset based on **DeepLesion**, covering a wide range of lesion types with 2D bounding box annotations (following RECIST-style longest and longest perpendicular diameters) on the key slice where the lesion reaches its maximum 2D diameter.
+- **How much data:**
+  - **DeepLesion base dataset:** 32,735 lesions across 32,120 CT slices from 10,594 studies and 4,427 unique patients.
+  - **Annotation / Human-in-the-Loop (HITL) study:** 5,000 CT lesions annotated across three iterative rounds (500 in round 1, 1,500 in round 2, and 3,000 in round 3), prioritizing lesions with a minimum diameter of **25 mm** because larger lesions take longer to annotate manually.
+  - **Broader CT training figure in MedSAM2 summary:** 363k 3D pairs reported for CT in the MedSAM2 dataset summary (out of 455,133 total 3D image-mask pairs across CT, MRI, and PET).
+- **Preprocessing & annotation workflow:**
+  - MedSAM2 generates a 2D segmentation mask on the key slice; two radiology students then manually revise the mask and set the top and bottom slices of the lesion, followed by a senior radiologist (10+ years of experience) reviewing the annotations.
+  - **Concatenation trick:** 8 preprocessed lesion images are concatenated along the axial plane into a single 3D volume so annotators can view 8 lesions at once and avoid repeatedly adjusting window level and width per lesion.
+  - **Spatial handling:** axial plane resampled to `512 x 512` (third-order spline interpolation for images, nearest-neighbor for masks); out-of-plane spacing `< 3 mm` is resampled to `3 mm`; images without measurable lesions or with out-of-plane spacing `> 5 mm` are excluded; revised scans are split back and resampled to their original shape.
+
+### Multi-Phase Liver MRI Lesions (`LLD-MMRI` / `LLD-MMRI-MedSAM2`)
+- **What it is:** Multi-phase liver MRI dataset covering **7 liver lesion types** (hepatocellular carcinoma, intrahepatic cholangiocarcinoma, liver metastases, hepatic cysts, hepatic hemangioma, focal nodular hyperplasia, and hepatic abscess) across **8 MRI scans/phases** per lesion (non-contrast, arterial, venous, delay, T2-weighted, diffusion-weighted, T1 in-phase, and T1 out-of-phase).
+- **How much data:**
+  - **498 unique patients** with 8 scans each = **3,984 cases/lesions** in the LLD-MMRI annotation study (498 in round 1, 996 in round 2, and 2,490 in round 3).
+  - **Broader MRI training figure in MedSAM2 summary:** 77k 3D pairs reported for MRI in the MedSAM2 dataset summary.
+- **Preprocessing & annotation/selection workflow:**
+  - MedSAM2 is run separately with 3D bounding box prompts (mask on median slice propagated up/down) and slice-wise 2D bounding box prompts, computing the DSC score between both results to spot disagreement/hard cases (selecting the lowest-DSC scan per patient in rounds 1 and 2).
+  - During manual revision (two radiology students plus senior radiologist review), images are resampled to `352 x 352`, **5** preprocessed lesion images are merged into one volume for efficiency, and slice-wise 2D box-based results are used for revision because they outperformed 3D box propagation in accuracy.
+
+### Cardiac Ultrasound / Echocardiography Video (`RVENet` / `RVENet-MedSAM2`)
+- **What it is:** Echocardiography video dataset based on **RVENet**, following the **CAMUS** annotation protocol to delineate the left ventricle, myocardium, and left atrium across video frames.
+- **How much data:**
+  - **3,583 echocardiography videos** from **831 unique patients**.
+  - **Broader video / ultrasound figures in MedSAM2 summary:** 75k video frames reported in the MedSAM2 dataset summary, and **251,550** echocardiogram/ultrasound frames in the large-scale HITL annotation study.
+- **Evaluation note:** Metrics are computed per frame and averaged to obtain video-level scores.
+
+### Additional Datasets Mentioned in the Notes
+- **LUNA25-MedSAM2:** Mentioned as a CT lung lesion dataset in the MedSAM2 repository updates (`20250423`), though detailed counts/splits are not listed in our current notes.
+- **FLARE25 / RECIST `.npz` format:** Referenced for training and inference scripts (including `.npz` files with `imgs` `(D, W, H)`, `recist` markers on the middle tumor slice, and `gts` masks).
+- **Other comparison datasets in our notes:** *TotalSegmentator*, *Balgrist-V0*, *SPIDER*, and *HPSP / PACS-to-Morphometrics* appear in comparative/background notes, but they are separate from the core MedSAM2 annotated datasets listed above.
+
+---
+
+## 2. How Training Works (From Current Notes)
+
+- **Base model & fine-tuning:** MedSAM2 adapts Segment Anything Model 2 (with a Hiera ViT backbone, memory attention, and `3 x 512 x 512` input sizing) via full fine-tuning on medical 3D image-mask pairs and video frames.
+- **Iterative Human-in-the-Loop (HITL) fine-tuning:** During the multi-round annotation pipelines, after dozens of new annotations are completed, MedSAM2 is fine-tuned for **6 to 15 epochs** to produce an updated model for the next annotation round (reducing average annotation time per case by >85% overall across CT, MRI, and ultrasound video).
+- **What is not yet specified in our notes:** Exact train/validation/test split counts, learning rates, batch sizes, and full training hyperparameters for each individual dataset are not included in the current notebook snippets and should be checked directly in the repository's `.yaml` configs and training scripts if needed.
+```[cite: 2, 3]
+
+If you want to tailor this further for your professor—for instance, adding a short "What We Have Locally vs. What We Need to Download" subsection—let me know and we can adjust it right away.
